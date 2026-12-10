@@ -1,7 +1,7 @@
 // Visão geral, notas e provas, materiais de aula (e a página de cada matéria).
 import { esc, num, nota1, toast, copiar, modal, hojeIso, somaDias, dataBR, dataCurta, dataLonga, diaSemana, diasAte, DIAS, quando, semAcento } from './comum.js';
 import { editor, valorEditor, limpar, textoPuro, vazioHtml } from './editor.js';
-import { ST, D, pega, meu, todos, visiveis, cursosVisiveis, cursoDe, materiaDe, gemeas, passaPessoa, primeiroNome, nomeDe, criar, atualizar, porNome, meusCursos, minhasMaterias } from './dados.js';
+import { ST, D, pega, meu, todos, visiveis, cursosVisiveis, cursoDe, materiaDe, gemeas, passaPessoa, primeiroNome, nomeDe, criar, criarVarios, atualizar, porNome, meusCursos, minhasMaterias } from './dados.js';
 import { IC, ctx, FORMS, ACOES, tagCurso, tagDono, opts, selMateria, selCurso, chipsArquivos, campoArquivos, ligarArquivos, valores, tentar, vazio, acoesDono, corDe, TIPOS_EVENTO } from './ui.js';
 
 const cab = (t, s) => ctx.cab(t, s);
@@ -112,7 +112,20 @@ export const cartaoConvite = () => `<div class="card convite"><div><h2>Chame a o
 const TIPOS_AV = ['prova', 'trabalho', 'seminário', 'exercício', 'simulado', 'outro'];
 const CATS_AV = ['prova corrigida', 'gabarito', 'trabalho', 'outro'];
 
-const ordemAv = (a, b) => (D(a).data || '9').localeCompare(D(b).data || '9');
+// modelos de avaliação da Unigranrio: criam as avaliações já prontas, é só preencher a nota
+export const MODELOS = {
+  presencial: { nome: 'presencial', av: [['TA - N1', 'trabalho', 20], ['TA - N2', 'trabalho', 10], ['Prova - N1', 'prova', 30], ['Prova - N2', 'prova', 30], ['TP (teste de progresso)', 'simulado', 10]] },
+  online: { nome: 'online', av: [['Atividade 1', 'exercício', null], ['Atividade 2', 'exercício', null], ['Prova', 'prova', null], ['Simulado / TP', 'simulado', null]] },
+  clinica: { nome: 'clínica', av: [['Prova - N1', 'prova', 30], ['Prova - N2', 'prova', 70]], horas: 80 },
+};
+export const CATS_HORA = ['aula', 'palestra', 'projeto externo', 'atividade', 'outro'];
+async function aplicarModelo(m, modelo) {
+  const md = MODELOS[modelo]; if (!md) return;
+  await criarVarios('avaliacao', md.av.map(([nome, tipo, valor], i) => ({ materia: m.id, nome, tipo, valor, peso: 1, nota: null, data: '', ordem: i + 1, arquivos: [] })));
+}
+const ordemAv = (a, b) => (D(a).ordem ?? 99) - (D(b).ordem ?? 99) || (D(a).data || '9').localeCompare(D(b).data || '9');
+const horasDe = m => todos('hora').filter(h => D(h).materia === m.id);
+const somaHoras = hs => hs.reduce((t, h) => t + (num(D(h).horas) || 0), 0);
 export function pgNotas(main, id) {
   if (id) return notasDaMateria(main, id);
   cab('Notas e provas', 'clique numa matéria pra ver as notas, provas corrigidas, trabalhos e gabaritos');
@@ -128,7 +141,8 @@ export function pgNotas(main, id) {
       <div class="nq-top">${tagCurso(c, { curto: true })}${tagDono(m)}</div>
       <h3>${esc(D(m).nome)}</h3>
       <div class="nq-nota ${fin ? fin.cor : ''}"><b>${fin ? nota1(Math.round(fin.v * 100) / 100) : '—'}</b>${fin && fin.regra === 'soma' && fin.vale ? `<span>de ${nota1(fin.vale)}</span>` : ''}</div>
-      <p>${fin ? fin.rot : 'sem nota ainda'}${lista.length ? ` · ${lancadas} de ${lista.length} lançada${lista.length > 1 ? 's' : ''}` : ''}</p></a>`;
+      <p>${fin ? fin.rot : 'sem nota ainda'}${lista.length ? ` · ${lancadas} de ${lista.length} lançada${lista.length > 1 ? 's' : ''}` : ''}</p>
+      ${num(D(m).horasMeta) ? (() => { const h = somaHoras(horasDe(m)), meta = num(D(m).horasMeta); return `<div class="nq-horas"><span>${nota1(h)} de ${nota1(meta)} horas</span><div class="progresso"><i style="width:${Math.min(100, Math.round(h / meta * 100))}%"></i></div></div>`; })() : ''}</a>`;
   }).join('')}</div>` : vazio('cadastre as matérias primeiro (em Materiais de aula).', `<button class="btn" data-a="nova-materia">${IC.mais}Nova matéria</button>`)}`;
 }
 
@@ -143,19 +157,77 @@ function notasDaMateria(main, id) {
     <a class="btn branco" href="#notas">${IC.voltar}Todas as matérias</a>
     ${meu(m) ? `<button class="btn" data-a="nova-avaliacao" data-m="${m.id}">${IC.mais}Lançar nota ou prova</button>` : ''}
   </div>
-  <div class="card sem-pad"><div class="grupo-top"><div><h2>Avaliações</h2><p class="nota">${avs.length} lançamento${avs.length === 1 ? '' : 's'}</p></div><div class="media"><span>${fin ? fin.rot : regraDe(c) === 'media' ? 'média' : 'total de pontos'}${minimo != null ? ` · precisa de ${nota1(minimo)}` : ''}</span><b class="pill ${fin ? fin.cor : ''}">${fin ? fin.texto : '—'}</b></div></div>
+  ${!avs.length && meu(m) ? `<div class="card"><h2>Usar um modelo de avaliações?</h2><p class="desc">cria as avaliações com os valores já certos; depois é só digitar as notas</p><div class="rapidos">${Object.entries(MODELOS).map(([k, md]) => `<button class="btn claro" data-a="aplicar-modelo" data-m="${m.id}" data-v="${k}">${esc(md.nome)} · ${md.av.map(a => a[0].replace(' (teste de progresso)', '') + (a[2] ? ' ' + a[2] : '')).join(', ')}</button>`).join('')}</div></div>` : ''}
+  <div class="card sem-pad"><div class="grupo-top"><div><h2>Avaliações</h2><p class="nota">${meu(m) ? 'digite a nota direto na tabela' : avs.length + ' lançamento' + (avs.length === 1 ? '' : 's')}</p></div><div class="media"><span>${fin ? fin.rot : regraDe(c) === 'media' ? 'média' : 'total de pontos'}${minimo != null ? ` · precisa de ${nota1(minimo)}` : ''}</span><b class="pill ${fin ? fin.cor : ''}">${fin ? fin.texto : '—'}</b></div></div>
   ${avs.length ? `<div class="tabela"><table class="t-notas"><thead><tr><th>avaliação</th><th>data</th><th>nota</th><th>arquivos</th><th></th></tr></thead><tbody>
     ${avs.map(a => { const d = D(a); return `<tr><td class="forte">${esc(d.nome || 'avaliação')}<span class="sub">${esc(d.tipo || '')}${regraDe(c) === 'media' && num(d.peso) != null && num(d.peso) !== 1 ? ' · peso ' + nota1(d.peso) : ''}${d.obs ? ' · ' + esc(d.obs) : ''}</span></td>
       <td class="num">${d.data ? dataBR(d.data) : '<span class="nota">—</span>'}</td>
-      <td class="num">${num(d.nota) == null ? '<span class="nota">a lançar</span>' : `<b class="nota-v">${nota1(d.nota)}</b><span class="nota"> / ${nota1(num(d.valor) || 10)}</span>`}</td>
+      <td class="num">${meu(a) ? `<span class="nota-ed"><input class="nota-in" data-nota="${a.id}" inputmode="decimal" value="${num(d.nota) == null ? '' : nota1(d.nota)}" placeholder="—" aria-label="nota de ${esc(d.nome || '')}"><span class="nota">/ ${num(d.valor) == null ? `<button class="vale-in" data-a="editar" data-id="${a.id}">definir</button>` : nota1(d.valor)}</span></span>`
+        : num(d.nota) == null ? '<span class="nota">a lançar</span>' : `<b class="nota-v">${nota1(d.nota)}</b><span class="nota"> / ${num(d.valor) == null ? '—' : nota1(d.valor)}</span>`}</td>
       <td>${chipsArquivos(d.arquivos) || '<span class="nota">—</span>'}</td>
       <td class="acts">${acoesDono(a)}</td></tr>`; }).join('')}
-  </tbody></table></div>` : vazio('nenhuma nota lançada nessa matéria.')}</div>`;
+  </tbody></table></div>` : vazio('nenhuma avaliação nessa matéria ainda.')}</div>
+  ${num(D(m).horasMeta) || horasDe(m).length ? cartaoHoras(m) : ''}`;
 }
+function cartaoHoras(m) {
+  const hs = horasDe(m).sort((a, b) => (D(b).data || '').localeCompare(D(a).data || '')), tot = somaHoras(hs), meta = num(D(m).horasMeta);
+  const porCat = CATS_HORA.map(c => [c, somaHoras(hs.filter(h => (D(h).categoria || 'outro') === c))]).filter(x => x[1]);
+  return `<div class="card sem-pad"><div class="grupo-top"><div><h2>Horas cumpridas</h2><p class="nota">aulas, palestras, projetos externos e atividades${porCat.length ? ' · ' + porCat.map(([c, h]) => `${c}: ${nota1(h)}h`).join(' · ') : ''}</p></div>
+    <div class="media"><span>${meta ? (tot >= meta ? 'meta cumprida' : `faltam ${nota1(Math.round((meta - tot) * 100) / 100)}h`) : 'total'}</span><b class="pill ${meta ? (tot >= meta ? 'verde' : 'amarelo') : ''}">${nota1(tot)}${meta ? ' de ' + nota1(meta) : ''}h</b></div>
+    ${meu(m) ? `<button class="btn peq" data-a="nova-hora" data-m="${m.id}">${IC.mais}Registrar horas</button>` : ''}</div>
+    ${meta ? `<div class="barra-h"><i style="width:${Math.min(100, Math.round(tot / meta * 100))}%"></i></div>` : ''}
+    ${hs.length ? `<div class="tabela"><table class="t-notas"><thead><tr><th>o que foi</th><th>data</th><th>horas</th><th>comprovante</th><th></th></tr></thead><tbody>
+    ${hs.map(h => { const d = D(h); return `<tr><td class="forte">${esc(d.descricao || d.categoria || 'atividade')}<span class="sub">${esc(d.categoria || '')}</span></td><td class="num">${d.data ? dataBR(d.data) : '—'}</td><td class="num"><b class="nota-v">${nota1(num(d.horas) || 0)}h</b></td><td>${chipsArquivos(d.arquivos, { cat: false }) || '<span class="nota">—</span>'}</td><td class="acts">${acoesDono(h)}</td></tr>`; }).join('')}
+    </tbody></table></div>` : vazio('nenhuma hora registrada ainda.')}</div>`;
+}
+ACOES['aplicar-modelo'] = async b => {
+  const m = pega(b.dataset.m), md = MODELOS[b.dataset.v];
+  await tentar(b, async () => {
+    await aplicarModelo(m, b.dataset.v);
+    if (md.horas && !num(D(m).horasMeta)) await atualizar(m, { modelo: b.dataset.v, horasMeta: md.horas }); else await atualizar(m, { modelo: b.dataset.v });
+    toast('avaliações criadas. agora é só digitar as notas'); ctx.render();
+  });
+};
+ACOES['nova-hora'] = b => FORMS.hora(null, { materia: b.dataset.m });
+FORMS.hora = (id, pre = {}) => {
+  const it = pega(id), d = it ? D(it) : { categoria: 'palestra', data: hojeIso(), ...pre };
+  modal(`<h3>${it ? 'Editar horas' : 'Registrar horas'}</h3><p class="nota" style="margin:4px 0 16px">${esc(D(pega(d.materia)).nome || '')}</p>
+  <form class="form" id="fhr">
+    <label class="f">tipo<select name="categoria">${opts(CATS_HORA, d.categoria)}</select></label>
+    <label class="f">quantas horas vale<input name="horas" inputmode="decimal" value="${esc(d.horas ?? '')}" required placeholder="ex.: 2 ou 1,5"></label>
+    <label class="f tudo">o que foi<input name="descricao" value="${esc(d.descricao || '')}" placeholder="palestra sobre mediação, atendimento no NPJ…"></label>
+    <label class="f">data<input type="date" name="data" value="${esc(d.data || '')}"></label>
+    <div class="f tudo"><span>comprovante / certificado</span>${campoArquivos(d.arquivos)}</div>
+  </form>
+  <div class="macts"><button class="btn claro" data-fechar>Cancelar</button><button class="btn" id="sav">Salvar</button></div>`, {
+    largura: 560, onOpen: (box, fechar) => {
+      const pegarArqs = ligarArquivos(box);
+      box.querySelector('#sav').onclick = e => {
+        const f = box.querySelector('#fhr'); if (!f.reportValidity()) return;
+        const v = valores(f); if (num(v.horas) == null) return toast('coloque as horas em número');
+        tentar(e.currentTarget, async aviso => {
+          const dados = { ...v, materia: d.materia, horas: num(v.horas), arquivos: await pegarArqs(aviso) };
+          it ? await atualizar(it, dados) : await criar('hora', dados);
+          fechar(); toast('salvo'); ctx.render();
+        });
+      };
+    },
+  });
+};
+// nota digitada direto na tabela
+document.addEventListener('change', async e => {
+  const inp = e.target.closest && e.target.closest('[data-nota]'); if (!inp) return;
+  const a = pega(inp.dataset.nota); if (!a) return;
+  const txt = inp.value.trim(), v = txt === '' ? null : num(txt);
+  if (txt !== '' && v == null) { toast('nota inválida'); return; }
+  if (v != null && num(D(a).valor) != null && v > num(D(a).valor)) { toast(`essa avaliação vale ${nota1(D(a).valor)}`); inp.focus(); return; }
+  await tentar(null, async () => { await atualizar(a, { nota: v }); toast('nota salva'); ctx.render(); });
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-nota]')) { e.preventDefault(); e.target.blur(); } });
 ACOES['nova-avaliacao'] = b => FORMS.avaliacao(null, b.dataset.m ? { materia: b.dataset.m } : {});
 
 FORMS.avaliacao = (id, pre = {}) => {
-  const it = pega(id), d = it ? D(it) : { valor: 10, peso: 1, tipo: 'prova', ...pre };
+  const it = pega(id), d = it ? D(it) : { valor: null, peso: 1, tipo: 'prova', ...pre };
   if (!minhasMaterias().length) { toast('cadastre uma matéria primeiro'); return FORMS.materia(null); }
   modal(`<h3>${it ? 'Editar' : 'Lançar'} nota ou prova</h3><p class="nota" style="margin:4px 0 16px">anexe a prova corrigida, o gabarito e o trabalho pra ficar tudo guardado</p>
   <form class="form" id="fav">
@@ -163,7 +235,7 @@ FORMS.avaliacao = (id, pre = {}) => {
     <label class="f">avaliação<input name="nome" value="${esc(d.nome || '')}" placeholder="AV1, AP2, trabalho final…" required></label>
     <label class="f">tipo<select name="tipo">${opts(TIPOS_AV, d.tipo)}</select></label>
     <label class="f">data<input type="date" name="data" value="${esc(d.data || '')}"></label>
-    <div class="f tres"><label class="f">nota<input name="nota" inputmode="decimal" value="${esc(d.nota ?? '')}" placeholder="—"></label><label class="f">vale (pontos)<input name="valor" inputmode="decimal" value="${esc(d.valor ?? 10)}"></label><label class="f">peso <small>(só na média)</small><input name="peso" inputmode="decimal" value="${esc(d.peso ?? 1)}"></label></div>
+    <div class="f tres"><label class="f">nota<input name="nota" inputmode="decimal" value="${esc(d.nota ?? '')}" placeholder="—"></label><label class="f">vale (pontos)<input name="valor" inputmode="decimal" value="${esc(d.valor ?? '')}" placeholder="ex.: 30"></label><label class="f">peso <small>(só na média)</small><input name="peso" inputmode="decimal" value="${esc(d.peso ?? 1)}"></label></div>
     <label class="f tudo">observação<input name="obs" value="${esc(d.obs || '')}" placeholder="opcional"></label>
     <div class="f tudo"><span>arquivos</span>${campoArquivos(d.arquivos, CATS_AV)}</div>
   </form>
@@ -174,7 +246,7 @@ FORMS.avaliacao = (id, pre = {}) => {
         const f = box.querySelector('#fav'); if (!f.reportValidity()) return;
         tentar(e.currentTarget, async aviso => {
           const v = valores(f);
-          const dados = { materia: v.materia, nome: v.nome, tipo: v.tipo, data: v.data, nota: num(v.nota), valor: num(v.valor) || 10, peso: num(v.peso) ?? 1, obs: v.obs };
+          const dados = { materia: v.materia, nome: v.nome, tipo: v.tipo, data: v.data, nota: num(v.nota), valor: num(v.valor), peso: num(v.peso) ?? 1, obs: v.obs };
           dados.arquivos = await pegarArqs(aviso);
           it ? await atualizar(it, dados) : await criar('avaliacao', dados);
           fechar(); toast('salvo'); ctx.render();
@@ -232,15 +304,21 @@ FORMS.materia = (id, pre = {}) => {
     <label class="f">professor(a)<input name="professor" value="${esc(d.professor || '')}"></label>
     <label class="f">sala ou link da aula<input name="sala" value="${esc(d.sala || '')}"></label>
     <label class="f">limite de faltas<input name="faltasMax" inputmode="numeric" value="${esc(d.faltasMax ?? '')}" placeholder="opcional"></label>
+    ${it ? '' : `<label class="f">tipo de matéria (avaliações)<select name="modelo">${opts([['presencial', 'presencial · TA N1, TA N2, Provas, TP'], ['online', 'online · Atividades, Prova, Simulado'], ['clinica', 'clínica · Prova N1 30, N2 70 + horas'], ['', 'nenhum (eu cadastro)']], pre.modelo ?? 'presencial')}</select></label>`}
+    <label class="f">horas a cumprir <small>(clínica)</small><input name="horasMeta" inputmode="decimal" value="${esc(d.horasMeta ?? '')}" placeholder="opcional"></label>
   </form>
   <div class="macts"><button class="btn claro" data-fechar>Cancelar</button><button class="btn" id="sav">Salvar</button></div>`, {
     onOpen: (box, fechar) => {
+      const sm = box.querySelector('[name=modelo]'), hm = box.querySelector('[name=horasMeta]');
+      if (sm) sm.onchange = () => { if (sm.value === 'clinica' && !hm.value) hm.value = MODELOS.clinica.horas; };
       box.querySelector('[name=curso]').onchange = e => { const p = box.querySelector('[name=periodo]'); if (!p.value && e.target.value) p.value = D(pega(e.target.value)).periodo || ''; };
       box.querySelector('#sav').onclick = e => {
         const f = box.querySelector('#fm'); if (!f.reportValidity()) return;
         tentar(e.currentTarget, async () => {
-          const v = valores(f); const dados = { ...v, faltasMax: num(v.faltasMax) };
+          const v = valores(f); const dados = { ...v, faltasMax: num(v.faltasMax), horasMeta: num(v.horasMeta) };
+          if (it) delete dados.modelo;
           const novo = it ? await atualizar(it, dados) : await criar('materia', dados);
+          if (!it && v.modelo) await aplicarModelo(novo, v.modelo);
           fechar(); toast('salvo');
           if (!it && pre.voltar) pre.voltar(novo); else ctx.render();
         });

@@ -254,6 +254,21 @@ td.acts{width:1%;white-space:nowrap}
 .nq-nota.verde b{color:var(--verde-t)}.nq-nota.amarelo b{color:var(--amarelo-t)}.nq-nota.vermelho b{color:var(--vermelho-t)}
 .nq p{font-size:12px;color:var(--muted)}
 
+/* nota digitada direto na tabela e horas */
+.nota-ed{display:inline-flex;align-items:center;gap:6px}
+.nota-in{width:64px;height:34px;border-radius:9px;background:var(--field);text-align:right;padding:0 10px;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.nota-in:focus{background:#fff;box-shadow:inset 0 0 0 2px var(--ink)}
+.nota-in::placeholder{color:#c3bfb6;font-weight:400}
+.vale-in{font-size:12px;color:var(--azul-t);text-decoration:underline}
+.nq-horas{margin-top:8px;display:grid;gap:5px}
+.nq-horas span{font-size:12px;color:var(--soft);font-weight:500}
+.nq-horas .progresso{max-width:none;margin:0;background:var(--field);height:6px}
+.barra-h{height:8px;background:var(--field);margin:0 20px 6px;border-radius:4px;overflow:hidden}
+.barra-h i{display:block;height:100%;background:var(--verde);border-radius:4px}
+.rapidos{display:flex;gap:8px;flex-wrap:wrap}
+.rapidos .btn{white-space:normal;text-align:left}
+label.f small{font-size:11px;color:var(--muted)}
+
 /* resumo */
 .resumo-top{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
 .resumo-top .nota{margin-top:3px}
