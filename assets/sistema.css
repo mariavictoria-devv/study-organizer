@@ -240,6 +240,20 @@ td.acts{width:1%;white-space:nowrap}
 .ext.e-pdf{background:var(--vermelho-s);color:var(--vermelho-t)}.ext.e-ppt{background:var(--amarelo-s);color:var(--amarelo-t)}.ext.e-doc{background:var(--azul-s);color:var(--azul-t)}
 .ext.e-xls{background:var(--verde-s);color:var(--verde-t)}.ext.e-img{background:var(--roxo-s);color:var(--roxo-t)}
 
+/* notas: um quadrado por matéria */
+.grade-notas{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.nq{background:var(--panel);border-radius:var(--r);padding:16px 18px 15px;display:flex;flex-direction:column;gap:4px;position:relative;overflow:hidden;min-height:170px;transition:box-shadow .15s,transform .15s}
+.nq::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+.nq:hover{box-shadow:0 6px 20px rgba(30,28,24,.07);transform:translateY(-1px)}
+.nq-top{display:flex;gap:6px;align-items:center}
+.nq-top .dono{margin-left:auto}
+.nq h3{font-size:15.5px;font-weight:600;letter-spacing:-.01em;line-height:1.3;margin-top:6px}
+.nq-nota{margin-top:auto;display:flex;align-items:baseline;gap:6px;padding-top:12px}
+.nq-nota b{font-size:34px;font-weight:600;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.nq-nota span{font-size:14px;color:var(--muted);font-weight:500}
+.nq-nota.verde b{color:var(--verde-t)}.nq-nota.amarelo b{color:var(--amarelo-t)}.nq-nota.vermelho b{color:var(--vermelho-t)}
+.nq p{font-size:12px;color:var(--muted)}
+
 /* resumo */
 .resumo-top{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
 .resumo-top .nota{margin-top:3px}

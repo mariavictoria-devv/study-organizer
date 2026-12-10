@@ -71,7 +71,7 @@ function render() {
   const pg = base === 'materia' ? 'materiais' : PAGINAS[base] ? base : 'inicio';
   pintarNav(pg); pintarFiltros(base === 'materia' ? 'materia' : pg);
   const main = document.getElementById('main'), y = window.scrollY;
-  if (base === 'materia') pgMateria(main, a, b || 'materiais'); else PAGINAS[pg](main);
+  if (base === 'materia') pgMateria(main, a, b || 'materiais'); else PAGINAS[pg](main, pg === base ? a : undefined);
   if (rolar) { window.scrollTo(0, 0); rolar = false; } else window.scrollTo(0, y);
 }
 ctx.render = render;

@@ -109,40 +109,50 @@ export const cartaoConvite = () => `<div class="card convite"><div><h2>Chame a o
 /* =====================================================================
    NOTAS E PROVAS
    ===================================================================== */
-const F_NOTAS = { materia: '', tipo: '' };
 const TIPOS_AV = ['prova', 'trabalho', 'seminário', 'exercício', 'simulado', 'outro'];
 const CATS_AV = ['prova corrigida', 'gabarito', 'trabalho', 'outro'];
 
-export function pgNotas(main) {
-  cab('Notas e provas', 'notas, provas corrigidas, trabalhos e gabaritos');
-  const mats = visiveis('materia').sort(porNome);
-  if (F_NOTAS.materia && !mats.some(m => m.id === F_NOTAS.materia)) F_NOTAS.materia = '';
-  const avs = visiveis('avaliacao').filter(a => (!F_NOTAS.materia || D(a).materia === F_NOTAS.materia) && (!F_NOTAS.tipo || D(a).tipo === F_NOTAS.tipo));
-  const grupos = mats.filter(m => !F_NOTAS.materia || m.id === F_NOTAS.materia).map(m => ({ m, avs: avs.filter(a => D(a).materia === m.id).sort((a, b) => (D(a).data || '9').localeCompare(D(b).data || '9')) })).filter(g => g.avs.length);
-  const todasArq = avs.reduce((s, a) => s + (D(a).arquivos || []).length, 0);
+const ordemAv = (a, b) => (D(a).data || '9').localeCompare(D(b).data || '9');
+export function pgNotas(main, id) {
+  if (id) return notasDaMateria(main, id);
+  cab('Notas e provas', 'clique numa matéria pra ver as notas, provas corrigidas, trabalhos e gabaritos');
+  const ordemPer = m => { const n = parseInt(D(m).periodo, 10); return isNaN(n) ? 999 : n; };
+  const mats = visiveis('materia').sort((a, b) => ordemPer(b) - ordemPer(a) || porNome(a, b));
+  const avs = visiveis('avaliacao');
+  main.innerHTML = `
+  <div class="acoes-top"><button class="btn" data-a="nova-avaliacao">${IC.mais}Lançar nota ou prova</button></div>
+  ${mats.length ? `<div class="grade-notas">${mats.map(m => {
+    const c = cursoDe(m), lista = avs.filter(a => D(a).materia === m.id), fin = notaFinal(lista, c);
+    const lancadas = lista.filter(a => num(D(a).nota) != null).length;
+    return `<a class="nq c-${corDe(c)}" href="#notas/${m.id}">
+      <div class="nq-top">${tagCurso(c, { curto: true })}${tagDono(m)}</div>
+      <h3>${esc(D(m).nome)}</h3>
+      <div class="nq-nota ${fin ? fin.cor : ''}"><b>${fin ? nota1(Math.round(fin.v * 100) / 100) : '—'}</b>${fin && fin.regra === 'soma' && fin.vale ? `<span>de ${nota1(fin.vale)}</span>` : ''}</div>
+      <p>${fin ? fin.rot : 'sem nota ainda'}${lista.length ? ` · ${lancadas} de ${lista.length} lançada${lista.length > 1 ? 's' : ''}` : ''}</p></a>`;
+  }).join('')}</div>` : vazio('cadastre as matérias primeiro (em Materiais de aula).', `<button class="btn" data-a="nova-materia">${IC.mais}Nova matéria</button>`)}`;
+}
 
+function notasDaMateria(main, id) {
+  const m = pega(id);
+  if (!m || m.tipo !== 'materia') { cab('Matéria não encontrada'); main.innerHTML = vazio('essa matéria foi apagada.', '<a class="btn" href="#notas">voltar</a>'); return; }
+  const c = cursoDe(m), avs = todos('avaliacao').filter(a => D(a).materia === m.id).sort(ordemAv);
+  const fin = notaFinal(avs, c), minimo = num(D(c).aprovacao);
+  cab(D(m).nome, [D(c).nome, D(m).periodo, !meu(m) && 'da ' + primeiroNome(m.dono)].filter(Boolean).join(' · '));
   main.innerHTML = `
   <div class="acoes-top">
-    <button class="btn" data-a="nova-avaliacao">${IC.mais}Lançar nota ou prova</button>
-    <select class="campo w-auto" data-f="notas-materia"><option value="">todas as matérias</option>${mats.map(m => `<option value="${m.id}" ${m.id === F_NOTAS.materia ? 'selected' : ''}>${esc(D(m).nome)}${!meu(m) ? ' · ' + esc(primeiroNome(m.dono)) : ''}</option>`).join('')}</select>
-    <select class="campo w-auto" data-f="notas-tipo"><option value="">todos os tipos</option>${opts(TIPOS_AV, F_NOTAS.tipo)}</select>
-    <span class="cont">${avs.length} lançamento${avs.length === 1 ? '' : 's'} · ${todasArq} arquivo${todasArq === 1 ? '' : 's'}</span>
+    <a class="btn branco" href="#notas">${IC.voltar}Todas as matérias</a>
+    ${meu(m) ? `<button class="btn" data-a="nova-avaliacao" data-m="${m.id}">${IC.mais}Lançar nota ou prova</button>` : ''}
   </div>
-  ${grupos.length ? grupos.map(({ m, avs }) => {
-    const c = cursoDe(m), fin = notaFinal(avs, c), minimo = num(D(c).aprovacao);
-    return `<div class="card sem-pad"><div class="grupo-top"><div><h2>${esc(D(m).nome)} ${tagDono(m)}</h2><p class="nota">${tagCurso(c)} ${D(m).periodo ? esc(D(m).periodo) : ''}</p></div><div class="media"><span>${fin ? fin.rot : regraDe(c) === 'media' ? 'média' : 'total de pontos'}${minimo != null ? ` · precisa de ${nota1(minimo)}` : ''}</span><b class="pill ${fin ? fin.cor : ''}">${fin ? fin.texto : '—'}</b></div></div>
-    <div class="tabela"><table class="t-notas"><thead><tr><th>avaliação</th><th>data</th><th>nota</th><th>arquivos</th><th></th></tr></thead><tbody>
-    ${avs.map(a => { const d = D(a); return `<tr><td class="forte">${esc(d.nome || 'avaliação')}<span class="sub">${esc(d.tipo || '')}${num(d.peso) != null && num(d.peso) !== 1 ? ' · peso ' + nota1(d.peso) : ''}${d.obs ? ' · ' + esc(d.obs) : ''}</span></td>
+  <div class="card sem-pad"><div class="grupo-top"><div><h2>Avaliações</h2><p class="nota">${avs.length} lançamento${avs.length === 1 ? '' : 's'}</p></div><div class="media"><span>${fin ? fin.rot : regraDe(c) === 'media' ? 'média' : 'total de pontos'}${minimo != null ? ` · precisa de ${nota1(minimo)}` : ''}</span><b class="pill ${fin ? fin.cor : ''}">${fin ? fin.texto : '—'}</b></div></div>
+  ${avs.length ? `<div class="tabela"><table class="t-notas"><thead><tr><th>avaliação</th><th>data</th><th>nota</th><th>arquivos</th><th></th></tr></thead><tbody>
+    ${avs.map(a => { const d = D(a); return `<tr><td class="forte">${esc(d.nome || 'avaliação')}<span class="sub">${esc(d.tipo || '')}${regraDe(c) === 'media' && num(d.peso) != null && num(d.peso) !== 1 ? ' · peso ' + nota1(d.peso) : ''}${d.obs ? ' · ' + esc(d.obs) : ''}</span></td>
       <td class="num">${d.data ? dataBR(d.data) : '<span class="nota">—</span>'}</td>
       <td class="num">${num(d.nota) == null ? '<span class="nota">a lançar</span>' : `<b class="nota-v">${nota1(d.nota)}</b><span class="nota"> / ${nota1(num(d.valor) || 10)}</span>`}</td>
       <td>${chipsArquivos(d.arquivos) || '<span class="nota">—</span>'}</td>
       <td class="acts">${acoesDono(a)}</td></tr>`; }).join('')}
-    </tbody></table></div></div>`;
-  }).join('') : vazio(mats.length ? 'nenhuma nota lançada ainda.' : 'cadastre as matérias primeiro (em Materiais de aula).', `<button class="btn" data-a="${mats.length ? 'nova-avaliacao' : 'nova-materia'}">${IC.mais}${mats.length ? 'Lançar nota ou prova' : 'Nova matéria'}</button>`)}`;
+  </tbody></table></div>` : vazio('nenhuma nota lançada nessa matéria.')}</div>`;
 }
-ACOES['nova-avaliacao'] = () => FORMS.avaliacao(null);
-ACOES['f:notas-materia'] = v => { F_NOTAS.materia = v; ctx.render(); };
-ACOES['f:notas-tipo'] = v => { F_NOTAS.tipo = v; ctx.render(); };
+ACOES['nova-avaliacao'] = b => FORMS.avaliacao(null, b.dataset.m ? { materia: b.dataset.m } : {});
 
 FORMS.avaliacao = (id, pre = {}) => {
   const it = pega(id), d = it ? D(it) : { valor: 10, peso: 1, tipo: 'prova', ...pre };
