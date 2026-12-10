@@ -422,11 +422,11 @@ export function pgMural(main) {
   main.innerHTML = `<div class="mural">
     <div class="avisos" id="avisos"></div>
     <div class="chat card sem-pad"><div class="msgs" id="msgs"></div>
-    <div class="compor">${editor('ed-msg', '', { ph: 'escreva um recado… (Ctrl+Enter envia)' })}
+    <div class="compor">${editor('ed-msg', '', { ph: 'escreva um recado… (Enter envia · Shift+Enter pula linha)' })}
       <div class="compor-pe"><label class="ck-l"><input type="checkbox" id="fixar"> fixar como aviso</label><button class="btn" data-a="enviar-msg">${IC.enviar}Enviar</button></div></div></div>
   </div>`;
   pintarMural(true);
-  document.getElementById('ed-msg').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ACOES['enviar-msg'](document.querySelector('[data-a="enviar-msg"]')); } });
+  document.getElementById('ed-msg').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ACOES['enviar-msg'](document.querySelector('[data-a="enviar-msg"]')); } });
 }
 export function pintarMural(descer) {
   const box = document.getElementById('msgs'); if (!box) return;
