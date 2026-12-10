@@ -508,6 +508,8 @@ FORMS.curso = (id, pre = {}) => {
     <label class="f">instituição<input name="instituicao" value="${esc(d.instituicao || '')}"></label>
     <label class="f">modalidade<select name="modalidade">${opts(['', 'presencial', 'EAD', 'híbrido'], d.modalidade || '')}</select></label>
     <label class="f">período atual<input name="periodo" list="lper2" value="${esc(d.periodo || '')}" placeholder="6º período"><datalist id="lper2">${PERIODOS.map(p => `<option value="${p}">`).join('')}</datalist></label>
+    <label class="f">nota final<select name="calculo">${opts([['soma', 'soma dos pontos'], ['media', 'média das notas']], d.calculo || 'soma')}</select></label>
+    <label class="f">pra passar (opcional)<input name="aprovacao" inputmode="decimal" value="${esc(d.aprovacao ?? '')}" placeholder="ex.: 6"></label>
     <div class="f"><span>cor</span><div class="cores">${CORES.map(c => `<label class="cor c-${c}"><input type="radio" name="cor" value="${c}" ${c === d.cor ? 'checked' : ''}><i></i></label>`).join('')}</div></div>
   </form>
   <div class="macts"><button class="btn claro" data-fechar>Cancelar</button><button class="btn" id="sav">Salvar</button></div>`, {

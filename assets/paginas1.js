@@ -16,6 +16,25 @@ export function mediaDe(avs) {
 }
 const corMedia = m => m == null ? '' : m >= 7 ? 'verde' : m >= 5 ? 'amarelo' : 'vermelho';
 
+// nota final da matéria conforme a regra do curso:
+// "soma" (padrão, como na Unigranrio): soma os pontos de todas as avaliações
+// "media": média ponderada, de 0 a 10
+export const regraDe = curso => D(curso).calculo === 'media' ? 'media' : 'soma';
+export function notaFinal(avs, curso) {
+  const comNota = avs.filter(a => num(D(a).nota) != null);
+  if (!comNota.length) return null;
+  const minimo = num(D(curso).aprovacao);
+  if (regraDe(curso) === 'media') {
+    const v = mediaDe(comNota);
+    return { regra: 'media', v, texto: nota1(Math.round(v * 10) / 10), rot: 'média', cor: minimo != null ? (v >= minimo ? 'verde' : 'vermelho') : corMedia(v) };
+  }
+  const obtido = comNota.reduce((t, a) => t + num(D(a).nota), 0), vale = avs.reduce((t, a) => t + (num(D(a).valor) || 0), 0);
+  const r = x => nota1(Math.round(x * 100) / 100);
+  return { regra: 'soma', v: obtido, vale, texto: r(obtido) + (vale ? ` de ${r(vale)}` : ''), rot: 'total de pontos', cor: minimo != null ? (obtido >= minimo ? 'verde' : 'amarelo') : '' };
+}
+// aproveitamento (% dos pontos que valiam), pra comparar cursos com regras diferentes
+const aproveitamento = avs => { const c = avs.filter(a => num(D(a).nota) != null); const vale = c.reduce((t, a) => t + (num(D(a).valor) || 10), 0); return vale ? c.reduce((t, a) => t + num(D(a).nota), 0) / vale * 100 : null; };
+
 /* =====================================================================
    VISÃO GERAL
    ===================================================================== */
@@ -40,7 +59,7 @@ export function pgInicio(main) {
   ].sort((a, b) => (a.data < hoje ? hoje : a.data).localeCompare(b.data < hoje ? hoje : b.data));
   const prox = [...avs.filter(a => D(a).data >= hoje).map(a => D(a).data), ...evs.filter(e => D(e).tipo === 'prova' && D(e).data >= hoje).map(e => D(e).data)].sort()[0];
 
-  const media = mediaDe(avs);
+  const aprov = aproveitamento(avs);
   const faltas = pres.filter(p => D(p).fui === 'não').reduce((s, p) => s + (num(D(p).tempos) || 1), 0);
   const seg = somaDias(hoje, -((dow + 6) % 7)), dom = somaDias(seg, 6);
   const semana = ests.filter(e => D(e).data >= seg && D(e).data <= dom), feitos = semana.filter(e => D(e).feito).length;
@@ -51,7 +70,7 @@ export function pgInicio(main) {
   const avisos = msgs.filter(m => D(m).aviso), ultimas = msgs.filter(m => !D(m).aviso).slice(0, 3);
 
   const porMat = mats.map(m => ({ m, avs: avs.filter(a => D(a).materia === m.id) })).filter(x => x.avs.length)
-    .map(x => ({ ...x, media: mediaDe(x.avs) })).sort((a, b) => porNome(a.m, b.m));
+    .map(x => ({ ...x, fin: notaFinal(x.avs, cursoDe(x.m)) })).sort((a, b) => porNome(a.m, b.m));
 
   main.innerHTML = `
   <div class="hero">
@@ -60,7 +79,7 @@ export function pgInicio(main) {
   </div>
   <div class="stats">
     <div class="stat"><b>${mats.length}</b><span>matérias</span></div>
-    <div class="stat"><b>${media == null ? '—' : nota1(Math.round(media * 10) / 10)}</b><span>média geral</span></div>
+    <div class="stat"><b>${aprov == null ? '—' : Math.round(aprov) + '%'}</b><span>dos pontos conquistados</span></div>
     <div class="stat"><b>${faltas}</b><span>faltas registradas</span></div>
     <div class="stat"><b>${feitos}<small>/${semana.length}</small></b><span>estudos feitos na semana</span></div>
   </div>
@@ -79,8 +98,8 @@ export function pgInicio(main) {
     <div class="card"><div class="card-top"><h2>Mural</h2><a href="#mural">abrir ${IC.seta}</a></div>
       ${avisos.length || ultimas.length ? `<div class="lista-linhas">${[...avisos.slice(0, 3), ...ultimas].map(m => `<a class="ll" href="#mural"><span class="av-p ${m.dono === ST.eu ? 'eu' : ''}">${esc(primeiroNome(m.dono).slice(0, 1).toUpperCase())}</span><div class="ll-txt"><b>${D(m).aviso ? '<span class="pill amarelo">aviso</span> ' : ''}${esc(textoPuro(D(m).html).slice(0, 110))}</b><small>${esc(primeiroNome(m.dono))} · ${quando(m.criado_em)}</small></div></a>`).join('')}</div>` : '<p class="nota">nenhuma mensagem ainda.</p>'}
     </div>
-    <div class="card"><div class="card-top"><h2>Médias por matéria</h2><a href="#notas">notas ${IC.seta}</a></div>
-      ${porMat.length ? `<table class="mini"><tbody>${porMat.map(x => `<tr><td>${esc(D(x.m).nome)} ${tagDono(x.m)}<span class="sub">${x.avs.length} avaliaç${x.avs.length > 1 ? 'ões' : 'ão'}</span></td><td><span class="pill ${corMedia(x.media)}">${x.media == null ? 'sem nota' : nota1(Math.round(x.media * 10) / 10)}</span></td></tr>`).join('')}</tbody></table>` : '<p class="nota">quando lançar notas, as médias aparecem aqui.</p>'}
+    <div class="card"><div class="card-top"><h2>Notas por matéria</h2><a href="#notas">notas ${IC.seta}</a></div>
+      ${porMat.length ? `<table class="mini"><tbody>${porMat.map(x => `<tr><td>${esc(D(x.m).nome)} ${tagDono(x.m)}<span class="sub">${x.avs.length} avaliaç${x.avs.length > 1 ? 'ões' : 'ão'}</span></td><td><span class="pill ${x.fin ? x.fin.cor : ''}">${x.fin ? x.fin.texto + (x.fin.regra === 'soma' ? ' pts' : '') : 'sem nota'}</span></td></tr>`).join('')}</tbody></table>` : '<p class="nota">quando lançar notas, o total de cada matéria aparece aqui.</p>'}
     </div>
   </div>
   ${ST.membros.length < 2 ? cartaoConvite() : ''}`;
@@ -110,8 +129,8 @@ export function pgNotas(main) {
     <span class="cont">${avs.length} lançamento${avs.length === 1 ? '' : 's'} · ${todasArq} arquivo${todasArq === 1 ? '' : 's'}</span>
   </div>
   ${grupos.length ? grupos.map(({ m, avs }) => {
-    const md = mediaDe(avs), c = cursoDe(m);
-    return `<div class="card sem-pad"><div class="grupo-top"><div><h2>${esc(D(m).nome)} ${tagDono(m)}</h2><p class="nota">${tagCurso(c)} ${D(m).periodo ? esc(D(m).periodo) : ''}</p></div><div class="media"><span>média</span><b class="pill ${corMedia(md)}">${md == null ? '—' : nota1(Math.round(md * 10) / 10)}</b></div></div>
+    const c = cursoDe(m), fin = notaFinal(avs, c), minimo = num(D(c).aprovacao);
+    return `<div class="card sem-pad"><div class="grupo-top"><div><h2>${esc(D(m).nome)} ${tagDono(m)}</h2><p class="nota">${tagCurso(c)} ${D(m).periodo ? esc(D(m).periodo) : ''}</p></div><div class="media"><span>${fin ? fin.rot : regraDe(c) === 'media' ? 'média' : 'total de pontos'}${minimo != null ? ` · precisa de ${nota1(minimo)}` : ''}</span><b class="pill ${fin ? fin.cor : ''}">${fin ? fin.texto : '—'}</b></div></div>
     <div class="tabela"><table class="t-notas"><thead><tr><th>avaliação</th><th>data</th><th>nota</th><th>arquivos</th><th></th></tr></thead><tbody>
     ${avs.map(a => { const d = D(a); return `<tr><td class="forte">${esc(d.nome || 'avaliação')}<span class="sub">${esc(d.tipo || '')}${num(d.peso) != null && num(d.peso) !== 1 ? ' · peso ' + nota1(d.peso) : ''}${d.obs ? ' · ' + esc(d.obs) : ''}</span></td>
       <td class="num">${d.data ? dataBR(d.data) : '<span class="nota">—</span>'}</td>
@@ -134,7 +153,7 @@ FORMS.avaliacao = (id, pre = {}) => {
     <label class="f">avaliação<input name="nome" value="${esc(d.nome || '')}" placeholder="AV1, AP2, trabalho final…" required></label>
     <label class="f">tipo<select name="tipo">${opts(TIPOS_AV, d.tipo)}</select></label>
     <label class="f">data<input type="date" name="data" value="${esc(d.data || '')}"></label>
-    <div class="f tres"><label class="f">nota<input name="nota" inputmode="decimal" value="${esc(d.nota ?? '')}" placeholder="—"></label><label class="f">vale<input name="valor" inputmode="decimal" value="${esc(d.valor ?? 10)}"></label><label class="f">peso<input name="peso" inputmode="decimal" value="${esc(d.peso ?? 1)}"></label></div>
+    <div class="f tres"><label class="f">nota<input name="nota" inputmode="decimal" value="${esc(d.nota ?? '')}" placeholder="—"></label><label class="f">vale (pontos)<input name="valor" inputmode="decimal" value="${esc(d.valor ?? 10)}"></label><label class="f">peso <small>(só na média)</small><input name="peso" inputmode="decimal" value="${esc(d.peso ?? 1)}"></label></div>
     <label class="f tudo">observação<input name="obs" value="${esc(d.obs || '')}" placeholder="opcional"></label>
     <div class="f tudo"><span>arquivos</span>${campoArquivos(d.arquivos, CATS_AV)}</div>
   </form>
